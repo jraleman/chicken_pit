@@ -4,9 +4,12 @@ extends RefCounted
 ## UV2 identifies rigid parts for the chicken's vertex animation.
 
 var _surface := SurfaceTool.new()
+var _smooth_parts: bool
+var facial_role := 0.0
 
 
-func _init() -> void:
+func _init(smooth_parts := false) -> void:
+	_smooth_parts = smooth_parts
 	_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 
@@ -34,9 +37,11 @@ func append(
 			normal = -normal
 		_surface.set_normal((normal_basis * normal).normalized())
 		_surface.set_uv(Vector2.ZERO)
-		_surface.set_uv2(Vector2(part, 0.0))
+		_surface.set_uv2(Vector2(part, facial_role))
 		for corner in 3:
 			var index := indices[offset + corner]
+			if _smooth_parts:
+				_surface.set_normal((normal_basis * normals[index]).normalized())
 			_surface.set_color(color if colors.is_empty() else color * colors[index])
 			_surface.add_vertex(transform * vertices[index])
 
@@ -60,9 +65,9 @@ func ellipsoid(
 	mesh.height = 1.0
 	mesh.radial_segments = segments
 	mesh.rings = rings
-	append(
-		mesh, Transform3D(Basis.from_euler(rotation).scaled(size), at), color, part
-	)
+	var basis := Basis.from_euler(rotation)
+	append(mesh, Transform3D(basis * Basis.from_scale(size) if _smooth_parts else basis.scaled(size), at),
+		color, part)
 
 
 func cylinder(
@@ -105,7 +110,7 @@ func triangle(a: Vector3, b: Vector3, c: Vector3, color: Color, part := 0.0) -> 
 	_surface.set_normal((b - a).cross(c - a).normalized())
 	_surface.set_color(color)
 	_surface.set_uv(Vector2.ZERO)
-	_surface.set_uv2(Vector2(part, 0.0))
+	_surface.set_uv2(Vector2(part, facial_role))
 	# Godot's front faces are clockwise; preserve the intended outward normal.
 	for vertex: Vector3 in [a, c, b]:
 		_surface.add_vertex(vertex)

@@ -78,6 +78,7 @@ static func build(length: int, colors: Array[Color]) -> ArrayMesh:
 		Basis.from_euler(Vector3(0.0, -0.08, 0.0)), Vector3(-0.5, 0.07, -8.2)
 	)
 	toy.append(barn_mesh(), barn_transform, Color.WHITE)
+	_feed_mill(toy, Vector3(-goal * 0.77, 0.05, -10.1))
 	_fence(toy, goal)
 	_bunting(toy, goal, colors)
 
@@ -120,6 +121,28 @@ static func build(length: int, colors: Array[Color]) -> ArrayMesh:
 			toy.ellipsoid(at + Vector3(0.0, 0.245, 0.0), Vector3(0.07, 0.06, 0.07),
 				DIRT, Vector3.ZERO, 0.0, 6, 3)
 	return toy.finish()
+
+
+static func _feed_mill(toy: ToyMesh, at: Vector3) -> void:
+	var tin := Color("789693")
+	var iron := Color("466566")
+	for x: float in [-0.72, 0.72]:
+		for z: float in [-0.62, 0.62]:
+			toy.beam(at + Vector3(x * 1.3, 0, z * 1.3), at + Vector3(x, 2.8, z), 0.10, iron)
+		toy.beam(at + Vector3(-x, 0.4, 0.68), at + Vector3(x, 2.5, 0.68), 0.064, tin)
+	toy.cylinder(at + Vector3.UP * 3.45, 1.16, 2.45, tin)
+	for y: float in [2.38, 3.08, 3.84, 4.59]:
+		toy.cylinder(at + Vector3.UP * y, 1.21, 0.095, iron)
+	toy.ellipsoid(at + Vector3.UP * 4.62, Vector3(2.5, 0.76, 2.5), CREAM)
+	var axle := at + Vector3(0, 5.34, 0.69)
+	toy.beam(at + Vector3.UP * 4.63, axle, 0.13, iron)
+	for vane in 8:
+		var spin := vane * TAU / 8.0 + 0.22
+		var spoke := Vector3(-sin(spin), cos(spin), 0)
+		toy.beam(axle, axle + spoke * 0.82, 0.045, iron)
+		toy.box(axle + spoke * 0.89, Vector3(0.36, 0.67, 0.09),
+			CREAM if vane % 2 == 0 else DIRT, Vector3(0, 0, spin - 0.18))
+	toy.ellipsoid(axle + Vector3.BACK * 0.07, Vector3(0.36, 0.36, 0.23), WOOD)
 
 
 static func _pit_outline(radius: float) -> PackedVector2Array:
@@ -240,6 +263,19 @@ static func _stand(toy: ToyMesh, at: Vector3) -> void:
 				Vector3(0.15, 0.44 + row * 0.4, 0.65), WOOD.darkened(0.18))
 	toy.box(at + Vector3(0.0, 0.18, 0.49), Vector3(5.25, 0.37, 0.10),
 		CREAM)
+	# A county-fair canvas hood hangs behind the spectators, above either team's hats.
+	for side: float in [-1, 1]:
+		toy.box(at + Vector3(side * 2.45, 1.30, -1.12), Vector3(0.10, 2.6, 0.12), INK)
+		toy.beam(at + Vector3(side * 2.45, 2.0, -1.12),
+			at + Vector3(side * 2.45, 2.56, -0.12), 0.042, WOOD)
+	for stripe in 9:
+		var x := (stripe - 4) * 0.60
+		var fabric := Color("528c82") if stripe % 2 == 0 else Color("f5dfa6")
+		toy.box(at + Vector3(x, 2.70, -0.79), Vector3(0.60, 0.10, 1.52),
+			fabric, Vector3(0.15, 0, 0))
+		toy.box(at + Vector3(x, 2.50, -0.04), Vector3(0.60, 0.17, 0.07), fabric)
+		toy.ellipsoid(at + Vector3(x, 2.415, -0.04), Vector3(0.60, 0.19, 0.07),
+			fabric, Vector3.ZERO, 0.0, 8, 3)
 
 
 static func _tree(toy: ToyMesh, at: Vector3) -> void:

@@ -14,7 +14,6 @@ extends Control
 ## means reduced motion has nothing to switch off.
 
 const ChickenRig = preload("res://games/chicken_pit/pit/chicken_rig.gd")
-const ToyMesh = preload("res://games/chicken_pit/pit/toy_mesh.gd")
 
 ## What the lens is pointed at, in the rig's own coordinates: between the head
 ## and the top of the tallest hat, so every item is framed the same way.
@@ -96,7 +95,6 @@ func _build_stage() -> void:
 	# The rig is authored standing on a floor, so the model hangs back down by
 	# the framing offset and leaves the point of interest at the origin.
 	_model.position = -FRAMING
-	_model.material_override = ToyMesh.material()
 	_viewport.add_child(_model)
 
 	var camera := Camera3D.new()

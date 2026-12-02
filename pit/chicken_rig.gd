@@ -1,10 +1,11 @@
 extends Node3D
 
-## Rigid, vertex-painted toy parts, animated in a single draw call per bird.
+## Vertex-painted cartoon plumage, animated in a single draw call per bird.
 ## Bare birds keep their combs; store hats use the same rig without a comb.
 
 const ToyMesh = preload("res://games/chicken_pit/pit/toy_mesh.gd")
 const BIRD_SHADER := preload("res://games/chicken_pit/pit/chicken.gdshader")
+const Detail := preload("res://scripts/miniature_detail.gd")
 const CREAM := Color("fff8e7")
 const BEAK := Color("ffbc45")
 const INK := Color("282a35")
@@ -51,6 +52,8 @@ func reset_pose() -> void:
 	position.y = 0.0
 	scale = Vector3.ONE * _size
 	_set_parts(0.0, 0.0, 0.0, 0.0)
+	if _material != null:
+		_material.set_shader_parameter("effort_face", 0.0)
 	show()
 
 
@@ -68,6 +71,8 @@ func fall_pose(at: Vector3, progress: float, resting_scale: float, resting_yaw :
 	# Somersault around the body, not the feet, so tipping does not swing the bird underground.
 	var pivot := Vector3(0.0, 0.78 * scale.y, 0.0)
 	position = at + pivot - Basis.from_euler(rotation) * pivot
+	if _material != null:
+		_material.set_shader_parameter("effort_face", -tip * (1.0 - land))
 	_set_parts(
 		(0.35 + tip * 0.8 + flutter * 0.35) * (1.0 - land),
 		cos(progress * TAU * 6.0 + phase) * tip * 0.38 * (1.0 - land),
@@ -83,6 +88,8 @@ func pose(
 	if _material == null:
 		return
 	var strain := strength / 100.0
+	var worried := result == -1 or (losing and result != 1)
+	_material.set_shader_parameter("effort_face", -1.0 if worried else clampf(strain, 0.0, 1.0))
 	rotation = Vector3.ZERO
 	if reduced:
 		position.y = 0.0
@@ -140,18 +147,24 @@ func beak_position() -> Vector3:
 ## bird bare, so the pit never depends on a purchase having happened.
 static func build_mesh(team: Color, bonnet: bool, hat := "") -> ArrayMesh:
 	var hat_ready := _is_store_hat(hat)
-	var toy := ToyMesh.new()
+	var toy := ToyMesh.new(true)
 	_add_bird(toy, team, bonnet, hat_ready)
 	if hat_ready:
 		_add_hat(toy, hat, team)
-	return toy.finish()
+	return _portrait_mesh(toy)
 
 
 ## The shared body under a store hat, without comb geometry to clip through it.
 static func hat_ready_mesh(team: Color, bonnet: bool) -> ArrayMesh:
-	var toy := ToyMesh.new()
+	var toy := ToyMesh.new(true)
 	_add_bird(toy, team, bonnet, true)
-	return toy.finish()
+	return _portrait_mesh(toy)
+
+
+static func _portrait_mesh(toy: ToyMesh) -> ArrayMesh:
+	var mesh := toy.finish()
+	mesh.surface_set_material(0, Detail.ink())
+	return mesh
 
 
 static func _is_store_hat(hat: String) -> bool:
@@ -162,66 +175,120 @@ static func _is_store_hat(hat: String) -> bool:
 	return false
 
 
+## Two vaulted halves meet at the fixed rope grip; only the lower bill can gape.
+static func _bill(toy: ToyMesh, lower: bool) -> void:
+	var last := PackedVector3Array()
+	var sign_y := -1.0 if lower else 1.0
+	var lip := 1.178 if lower else 1.19
+	for profile: Vector3 in [Vector3(0.62, 0.147, 0.126), Vector3(0.735, 0.142, 0.099),
+			Vector3(0.872, 0.085, 0.058), Vector3(0.977, 0.018, 0.012)]:
+		var ring := PackedVector3Array()
+		for i in 7:
+			var angle := PI * i / 6
+			ring.append(Vector3(profile.x - (0.02 if lower else 0.0),
+				lip + sin(angle) * profile.z * sign_y * (0.61 if lower else 1.0),
+				cos(angle) * profile.y * (0.94 if lower else 1.0)))
+		if not last.is_empty():
+			for i in 7:
+				var j := (i + 1) % 7
+				var color := Color("854d42") if j == 0 else (Color("e69a44") if lower else BEAK)
+				if lower:
+					toy.triangle(last[i], ring[j], ring[i], color, 3.0)
+					toy.triangle(last[i], last[j], ring[j], color, 3.0)
+				else:
+					toy.triangle(last[i], ring[i], ring[j], color, 3.0)
+					toy.triangle(last[i], ring[j], last[j], color, 3.0)
+		last = ring
+	for i in range(1, 6):
+		if lower:
+			toy.triangle(last[0], last[i], last[i + 1], BEAK, 3.0)
+		else:
+			toy.triangle(last[0], last[i + 1], last[i], BEAK, 3.0)
+
+
 static func _add_bird(toy: ToyMesh, team: Color, bonnet: bool, hat_ready: bool) -> void:
 	toy.ellipsoid(Vector3(-0.17, 0.77, 0.0), Vector3(1.20, 1.08, 0.86), CREAM)
 	toy.ellipsoid(Vector3(0.10, 0.96, 0.0), Vector3(0.66, 0.77, 0.66), CREAM)
 	for side in [-1.0, 1.0]:
 		var part := 1.0 if side > 0.0 else 2.0
 		toy.ellipsoid(
-			Vector3(-0.26, 0.82, side * 0.40), Vector3(0.74, 0.62, 0.20),
-			team.lerp(CREAM, 0.24), Vector3(0.0, 0.0, -0.22), part
+			Vector3(-0.26, 0.84, side * 0.40), Vector3(0.81, 0.51, 0.20),
+			team.lerp(CREAM, 0.22), Vector3(0.0, 0.0, -0.29), part
 		)
 		for feather in 3:
 			toy.ellipsoid(
-				Vector3(-0.49 + feather * 0.14, 0.66, side * 0.46),
-				Vector3(0.13, 0.27, 0.12), team,
-				Vector3(0.0, 0.0, -0.38), part, 6, 3
+				Vector3(-0.53 + feather * 0.13, 0.74 - feather * 0.066, side * (0.44 + feather * 0.012)),
+				Vector3(0.48, 0.16, 0.105), team,
+				Vector3(0.0, 0.0, 0.24 + feather * 0.11), part, 10, 4
 			)
+		for feather in 2:
+			toy.ellipsoid(Vector3(-0.27 - 0.10 * feather, 0.88 - 0.07 * feather, side * 0.489),
+				Vector3(0.41, 0.071, 0.035), team.lightened(0.37),
+				Vector3(0, 0, 0.25), part, 10, 3)
 		var leg_part := 4.0 if side > 0.0 else 5.0
 		toy.cylinder(
 			Vector3(-0.08, 0.25, side * 0.22), 0.055, 0.37, BEAK,
 			Vector3(0.0, 0.0, -0.16), -1.0, leg_part
 		)
-		toy.box(
-			Vector3(0.06, 0.07, side * 0.22), Vector3(0.38, 0.10, 0.17),
+		toy.ellipsoid(
+			Vector3(0.045, 0.071, side * 0.22), Vector3(0.34, 0.11, 0.18),
 			BEAK, Vector3.ZERO, leg_part
 		)
 		for toe in 3:
-			toy.box(
-				Vector3(0.24, 0.045, side * 0.22 + (toe - 1) * 0.072),
-				Vector3(0.20, 0.055, 0.047), BEAK, Vector3.ZERO, leg_part
+			toy.ellipsoid(
+				Vector3(0.203, 0.045, side * 0.22 + (toe - 1) * 0.069),
+				Vector3(0.25, 0.074, 0.078), BEAK, Vector3(0, -(toe - 1) * 0.33, 0), leg_part
 			)
 	for feather in 3:
 		toy.ellipsoid(
-			Vector3(-0.69, 1.03, (feather - 1) * 0.15),
-			Vector3(0.25, 0.66, 0.18), CREAM.darkened(feather * 0.045),
-			Vector3(0.0, 0.0, 0.62), 0.0, 8, 4
+			Vector3(-0.73, 1.03, (feather - 1) * 0.13),
+			Vector3(0.21, 0.80 - feather * 0.05, 0.17), CREAM.darkened(feather * 0.065),
+			Vector3((feather - 1) * 0.27, 0.0, 0.57 + feather * 0.19), 0.0, 10, 4
 		)
 	toy.ellipsoid(
 		Vector3(0.37, 1.26, 0.0), Vector3(0.69, 0.72, 0.65),
 		CREAM, Vector3.ZERO, 3.0
 	)
-	toy.cylinder(
-		Vector3(0.80, 1.19, 0.0), 0.16, 0.36, BEAK,
-		Vector3(0.0, 0.0, -PI * 0.5), 0.025, 3.0
-	)
+	_bill(toy, false)
+	toy.facial_role = 4.0
+	_bill(toy, true)
+	toy.facial_role = 0.0
 	toy.ellipsoid(
 		Vector3(0.59, 0.98, 0.0), Vector3(0.18, 0.27, 0.20),
 		team, Vector3.ZERO, 3.0, 8, 4
 	)
 	for side in [-1.0, 1.0]:
+		for nib in 3:
+			var root := Vector3(0.175 + 0.077 * nib, 1.19 - 0.026 * nib, side * (0.274 + 0.006 * nib))
+			var edge := root + Vector3(0.093, -0.047, side * 0.008)
+			var tip := root + Vector3(-0.061, -0.136, -side * 0.039)
+			var ridge := root + Vector3(0.020, -0.065, side * 0.019)
+			toy.triangle(root, tip if side > 0 else ridge, ridge if side > 0 else tip,
+				Color("f5e6ce"), 3.0)
+			toy.triangle(edge, ridge if side > 0 else tip, tip if side > 0 else ridge,
+				CREAM, 3.0)
+		toy.ellipsoid(Vector3(0.74, 1.24, side * 0.113), Vector3(0.052, 0.03, 0.028),
+			BEAK.darkened(0.48), Vector3.ZERO, 3.0, 6, 3)
+		toy.facial_role = 1.0
 		toy.ellipsoid(
-			Vector3(0.51, 1.34, side * 0.283), Vector3(0.20, 0.23, 0.095),
+			Vector3(0.51, 1.34, side * 0.279), Vector3(0.264, 0.276, 0.112),
 			Color.WHITE, Vector3.ZERO, 3.0, 8, 4
 		)
+		toy.facial_role = 2.0
+		toy.ellipsoid(Vector3(0.542, 1.336, side * 0.321), Vector3(0.181, 0.204, 0.056),
+			Color("c98747"), Vector3.ZERO, 3.0, 12, 5)
 		toy.ellipsoid(
-			Vector3(0.54, 1.34, side * 0.327), Vector3(0.09, 0.12, 0.035),
+			Vector3(0.55, 1.336, side * 0.350), Vector3(0.125, 0.163, 0.049),
 			INK, Vector3.ZERO, 3.0, 8, 4
 		)
 		toy.ellipsoid(
-			Vector3(0.56, 1.375, side * 0.345), Vector3(0.028, 0.035, 0.018),
+			Vector3(0.57, 1.375, side * 0.373), Vector3(0.043, 0.045, 0.020),
 			Color.WHITE, Vector3.ZERO, 3.0, 6, 3
 		)
+		toy.facial_role = 3.0
+		toy.ellipsoid(Vector3(0.505, 1.455, side * 0.280), Vector3(0.239, 0.057, 0.103),
+			team.darkened(0.38), Vector3(0, 0, -0.13), 3.0, 10, 4)
+		toy.facial_role = 0.0
 	if bonnet:
 		toy.cylinder(
 			Vector3(0.36, 1.56, 0.0), 0.43, 0.09,
@@ -577,16 +644,26 @@ static func _add_hat(toy: ToyMesh, hat: String, team: Color) -> void:
 
 
 static func spectator_mesh() -> ArrayMesh:
-	var toy := ToyMesh.new()
+	var toy := ToyMesh.new(true)
 	toy.ellipsoid(Vector3(0.0, 0.55, 0.0), Vector3(0.75, 0.85, 0.65), CREAM,
 		Vector3.ZERO, 0.0, 8, 4)
 	toy.ellipsoid(Vector3(0.0, 1.08, 0.08), Vector3(0.48, 0.50, 0.48), CREAM,
 		Vector3.ZERO, 0.0, 8, 4)
 	toy.cylinder(Vector3(0.0, 1.05, 0.38), 0.12, 0.28, BEAK,
 		Vector3(PI * 0.5, 0.0, 0.0), 0.0)
-	toy.box(Vector3(0.0, 1.39, 0.07), Vector3(0.11, 0.23, 0.28), Color("e8453c"))
+	for lobe in 3:
+		toy.ellipsoid(Vector3(0, 1.32 + lobe * 0.026, -0.01 + lobe * 0.085),
+			Vector3(0.12, 0.23, 0.14), Color("e8453c"), Vector3.ZERO, 0.0, 6, 3)
+	toy.ellipsoid(Vector3(0, 0.91, 0.265), Vector3(0.12, 0.18, 0.10),
+		Color("cf5e48"), Vector3.ZERO, 0.0, 6, 3)
 	for side in [-1.0, 1.0]:
-		toy.ellipsoid(Vector3(side * 0.13, 1.17, 0.285), Vector3(0.08, 0.10, 0.045),
+		toy.ellipsoid(Vector3(side * 0.33, 0.56, 0), Vector3(0.18, 0.48, 0.43),
+			CREAM.darkened(0.13), Vector3.ZERO, 0.0, 8, 4)
+		toy.ellipsoid(Vector3(side * 0.397, 0.54, -0.051), Vector3(0.045, 0.10, 0.34),
+			CREAM, Vector3(0.31, 0, 0), 0.0, 6, 3)
+		toy.ellipsoid(Vector3(side * 0.13, 1.165, 0.267), Vector3(0.14, 0.147, 0.075),
+			Color.WHITE, Vector3.ZERO, 0.0, 8, 4)
+		toy.ellipsoid(Vector3(side * 0.129, 1.163, 0.298), Vector3(0.079, 0.097, 0.044),
 			INK, Vector3.ZERO, 0.0, 6, 3)
 		toy.box(Vector3(side * 0.16, 0.06, 0.09), Vector3(0.12, 0.12, 0.26), BEAK)
-	return toy.finish()
+	return _portrait_mesh(toy)

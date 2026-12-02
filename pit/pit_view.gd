@@ -458,7 +458,6 @@ func _build_crowd() -> void:
 			CREAM.lerp(_colors[coop], 0.10 if index % 3 else 0.36))
 	_crowd = MultiMeshInstance3D.new()
 	_crowd.multimesh = batch
-	_crowd.material_override = ToyMesh.material()
 	_crowd.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_farm.add_child(_crowd)
 	_update_crowd()
@@ -489,7 +488,6 @@ func _build_pit_flock() -> void:
 	_pit_flock = MultiMeshInstance3D.new()
 	_pit_flock.name = "PitFlock"
 	_pit_flock.multimesh = batch
-	_pit_flock.material_override = ToyMesh.material()
 	_pit_flock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_farm.add_child(_pit_flock)
 	_sync_pit_flock()

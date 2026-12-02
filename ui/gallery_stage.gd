@@ -48,6 +48,7 @@ const FRAMING := {
 
 var _viewport: SubViewport
 var _model: MeshInstance3D
+var _scenery_paint := ToyMesh.material()
 var _camera: Camera3D
 var _focus := Vector3.ZERO
 var _base_distance := 6.0
@@ -80,6 +81,7 @@ func configure(exhibit: Dictionary) -> void:
 		return
 	var mesh := mesh_for(id)
 	_model.mesh = mesh
+	_model.material_override = null if mesh != null and mesh.surface_get_material(0) != null else _scenery_paint
 	_model.visible = mesh != null
 	_frame(mesh)
 	_apply_camera()
@@ -162,7 +164,6 @@ func _build_stage() -> void:
 
 	_model = MeshInstance3D.new()
 	_model.name = "Exhibit"
-	_model.material_override = ToyMesh.material()
 	_viewport.add_child(_model)
 
 	_camera = Camera3D.new()

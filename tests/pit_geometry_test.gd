@@ -297,6 +297,15 @@ func _test_chicken_animation(mesh: ArrayMesh) -> void:
 		and is_zero_approx(float(material.get_shader_parameter("flap_skew")))
 		and is_zero_approx(float(material.get_shader_parameter("foot_kick"))),
 		"Reduced motion must clear the decorative head, wing and foot animation.")
+	var worried := float(material.get_shader_parameter("effort_face"))
+	var still_grip := bird.beak_position()
+	bird.pose(5.0, 0.0, 70.0, false, 0, true)
+	_expect(worried < 0.0 and float(material.get_shader_parameter("effort_face")) > 0.0
+		and bird.beak_position().is_equal_approx(still_grip),
+		"Even parked birds distinguish worry from effort without moving the rope contact.")
+	bird.reset_pose()
+	_expect(is_zero_approx(float(material.get_shader_parameter("effort_face"))),
+		"A new round cannot inherit a strained face.")
 	bird.free()
 
 
